@@ -1,26 +1,83 @@
+const CHAT_ENDPOINT = '/api/chat/';
+
 export async function sendMessage(text, options = {}) {
-  const { timeoutMs = 8000, retries = 0 } = options;
+  const { retries = 2 } = options;
 
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeoutMs);
+  const baseUrl = import.meta.env.VITE_CHAT_API_BASE_URL;
+  const url = `${baseUrl}${CHAT_ENDPOINT}`;
 
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const reqBody = { user_input: text };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reqBody),
+      });
 
-  // it is just dummy for now
-  try {
-    const res = await fetch("/hello", {
-      method: "POST",
-      body: JSON.stringify({ text }),
-      signal: controller.signal,
-    });
-    await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
-    clearTimeout(id);
-    return { text: `AI Assistant : ${text}` };
-  } catch (err) {
-    clearTimeout(id);
-    if (retries > 0) {
-      return sendMessage(text, { timeoutMs, retries: retries - 1 });
+      if (!res.ok) {
+        const bodyText = await res.text().catch(() => '');
+        throw new Error(`Request failed with status ${res.status}: ${bodyText}`);
+      }
+
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        data = await res.text();
+      }
+      let messagePayload;
+
+      if (data?.message) {
+        if (typeof data.message === 'string') {
+          try {
+            const parsed = JSON.parse(data.message);
+            if (parsed?.type && parsed?.data !== undefined) messagePayload = parsed;
+            else if (parsed?.text) messagePayload = { type: 'general_response', data: parsed.text };
+            else messagePayload = { type: 'general_response', data: parsed };
+          } catch (e) {
+            messagePayload = { type: 'general_response', data: data.message };
+          }
+        } else {
+          messagePayload = data.message;
+        }
+      } else if (data?.text && typeof data.text === 'object') {
+        messagePayload = data.text;
+      } else if (typeof data?.text === 'string') {
+        messagePayload = { type: 'general_response', data: data.text };
+      } else if (typeof data === 'string') {
+
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed?.type && parsed?.data !== undefined) messagePayload = parsed;
+          else if (parsed?.text) messagePayload = { type: 'general_response', data: parsed.text };
+          else messagePayload = { type: 'general_response', data: parsed };
+        } catch (e) {
+          messagePayload = { type: 'general_response', data };
+        }
+      } else {
+        messagePayload = { type: 'unknown', data };
+      }
+
+      // console.log('chatResponse', messagePayload);
+
+      let textValue = '';
+      if (typeof messagePayload === 'string') textValue = messagePayload;
+      else if (messagePayload && typeof messagePayload.data === 'string') textValue = messagePayload.data;
+      else if (messagePayload && messagePayload.data !== undefined) {
+        try { textValue = JSON.stringify(messagePayload.data); } catch (e) { textValue = String(messagePayload.data); }
+      } else {
+        try { textValue = JSON.stringify(messagePayload); } catch (e) { textValue = String(messagePayload); }
+      }
+
+      return { text: textValue, payload: messagePayload };
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        if (attempt === retries) throw new Error('Request timed out');
+      } else if (attempt === retries) {
+        throw err;
+      }
     }
-    throw err;
   }
 }
 
