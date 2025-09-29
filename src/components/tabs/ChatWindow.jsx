@@ -104,7 +104,6 @@ export const ChatWindow = ({ activeTab, setActiveTab }) => {
         day: "numeric",
       });
 
-      // apiSendMessage returns { text, payload }
       const displayTextRaw = aiResponse && (aiResponse.text ?? '');
       const finalPayload = aiResponse && (aiResponse.payload ?? null);
       const respType = (finalPayload && finalPayload.type) || (aiResponse && aiResponse.type) || 'general_response';
