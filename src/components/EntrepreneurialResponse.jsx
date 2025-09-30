@@ -13,8 +13,8 @@ export const EntrepreneurialResponse = ({ payload }) => {
       <div className="mt-3">
         <h3 className="text-sm font-semibold text-gray-800 mb-2">{title}</h3>
         <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
-          {items.map((it, i) => (
-            <li key={i}>{it}</li>
+          {items.map((item, i) => (
+            <li key={i}>{item}</li>
           ))}
         </ul>
       </div>
